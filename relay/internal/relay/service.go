@@ -194,10 +194,6 @@ func writeProtocolError(writer http.ResponseWriter, status int) {
 	_, _ = io.WriteString(writer, `{"error":"unavailable"}`)
 }
 
-func writeProtocolOutcome(writer http.ResponseWriter, outcome protocol.Outcome) {
-	writeOperationOutcome(writer, outcome, protocol.MediaType)
-}
-
 func writeOperationOutcome(writer http.ResponseWriter, outcome protocol.Outcome, mediaType string) {
 	body, err := protocol.ResponseBody(outcome)
 	if err != nil {
