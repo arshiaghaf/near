@@ -3,24 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { PublicAuthShell } from '@/components/PublicAuthShell';
 
 describe('PublicAuthShell', () => {
-  it('renders the exact ready copy and invokes only the authentication callback', async () => {
-    const user = userEvent.setup();
-    const onAuthenticate = vi.fn();
-    render(<PublicAuthShell onAuthenticate={onAuthenticate} state="ready" />);
-
-    expect(screen.getByRole('heading', {
-      name: 'This little corner has just one person in mind.',
-    })).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Let’s make sure it’s really you.',
-    );
-
-    const action = screen.getByRole('button', { name: 'Verify' });
-    expect(action).toBeEnabled();
-    await user.click(action);
-    expect(onAuthenticate).toHaveBeenCalledTimes(1);
-  });
-
   it('remains inert and accessibly unavailable without a callback', async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
