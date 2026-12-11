@@ -96,8 +96,9 @@ test('serves only the public shell before local Workers authorization', async ({
   expectProtectedContentExcludedFromText(prefetchBody, 'Workers prefetch response');
   expectInfrastructureValuesExcludedFromText(prefetchBody, 'Workers prefetch response');
 
+  // The local HTTPS tunnel can reset a reused socket during this burst of GETs.
   for (const assetPath of forbiddenPublicArtworkPaths) {
-    const assetResponse = await request.get(assetPath);
+    const assetResponse = await request.get(assetPath, { maxRetries: 2 });
     expect(assetResponse.status(), assetPath).toBe(404);
   }
   const knownProtectedAsset = await request.get(
