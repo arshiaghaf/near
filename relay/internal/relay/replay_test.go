@@ -155,3 +155,27 @@ func TestReplayCapacityAndCorruptionFailClosed(t *testing.T) {
 		t.Fatal("accepted permissive state file")
 	}
 }
+
+func TestReplayStoreRechecksDurableStateBeforeEveryChange(t *testing.T) {
+	store, path := newReplayStoreForTest(t)
+	now := time.Unix(1_787_608_000, 0).UTC()
+	var key [32]byte
+	if _, err := store.Reserve(key, now, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	entry := `{"key_hash":"` + hashReplayKey(key) + `","state":"reserved","expires_unix":1787608600}`
+	for _, tc := range []struct{ data, want string }{
+		{`{"version":2,"entries":[]}`, "invalid durable replay state"},
+		{`{"version":1,"entries":[` + entry + "," + entry + `]}`, "duplicate durable replay entry"},
+		{`{"version":1,"entries":[]}`, "durable replay state changed unexpectedly"},
+	} {
+		writeMode600(t, path, []byte(tc.data))
+		if err := store.Settle(key, protocol.Confirmed); err == nil || err.Error() != tc.want {
+			t.Fatalf("settlement error = %v, want %q", err, tc.want)
+		}
+		if _, err := store.Reserve(key, now, func() error { return nil }); err == nil || err.Error() != tc.want {
+			t.Fatalf("reservation error = %v, want %q", err, tc.want)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,7 +41,7 @@ func readOwnerOnlyRegularFile(path string, maxBytes int64) ([]byte, error) {
 }
 
 func decodeStrictJSON(data []byte, destination any) error {
-	validator := json.NewDecoder(bytesReader(data))
+	validator := json.NewDecoder(bytes.NewReader(data))
 	validator.UseNumber()
 	if err := rejectDuplicateKeys(validator); err != nil {
 		return err
@@ -48,7 +49,7 @@ func decodeStrictJSON(data []byte, destination any) error {
 	if token, err := validator.Token(); !errors.Is(err, io.EOF) || token != nil {
 		return errors.New("JSON contains trailing data")
 	}
-	decoder := json.NewDecoder(bytesReader(data))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {
 		return err
@@ -57,22 +58,6 @@ func decodeStrictJSON(data []byte, destination any) error {
 		return errors.New("JSON contains trailing data")
 	}
 	return nil
-}
-
-type byteReader struct {
-	data []byte
-	off  int
-}
-
-func bytesReader(data []byte) *byteReader { return &byteReader{data: data} }
-
-func (r *byteReader) Read(p []byte) (int, error) {
-	if r.off >= len(r.data) {
-		return 0, io.EOF
-	}
-	n := copy(p, r.data[r.off:])
-	r.off += n
-	return n, nil
 }
 
 func rejectDuplicateKeys(decoder *json.Decoder) error {
