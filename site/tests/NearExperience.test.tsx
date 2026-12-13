@@ -245,6 +245,7 @@ describe('NearExperience', () => {
     expect(status).toHaveAttribute('aria-atomic', 'true');
 
     rerender(<TestExperience onSignal={onSignal} state="pending" />);
+    expect(screen.getByRole('status')).toBe(status);
     expect(document.body).not.toHaveFocus();
     expect(screen.getByText('Sending your little monkey…')).toBeVisible();
   });

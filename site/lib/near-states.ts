@@ -14,13 +14,12 @@ export type StatePresentation = {
   titleLines?: readonly string[];
   detail?: string;
   interactionHint?: string;
-  imageSrc: string;
   recoveryLabel?: string;
 };
 
 const protectedArtworkPrefix = '/__preview-assets/monkey';
 
-export const statePresentations: Record<NearState, StatePresentation> = {
+export const statePresentations: Record<NearState, StatePresentation & { imageSrc: string }> = {
   ready: {
     title: 'No words needed. Send your little monkey.',
     titleLines: [

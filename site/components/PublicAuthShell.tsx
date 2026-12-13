@@ -68,7 +68,7 @@ export function PublicAuthShell({
 
           {isUnavailable ? (
             <p className={styles.visuallyHidden} id={unavailableDescriptionId}>
-              Continue is not available yet.
+              Verify is not available yet.
             </p>
           ) : null}
         </div>

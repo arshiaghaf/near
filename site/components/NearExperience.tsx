@@ -77,30 +77,29 @@ export function NearExperience({
       </header>
 
       <main className="rosewater-stage">
-        <div
-          aria-atomic="true"
-          aria-live="polite"
-          className="state-message state-content-enter"
-          key={`message-${state}`}
-          role="status"
-        >
-          <h1
-            aria-label={presentation.titleLines ? presentation.title : undefined}
-          >
-            {presentation.titleLines
-              ? presentation.titleLines.map((line, index) => (
-                  <span key={line}>
-                    {line}
-                    {index < presentation.titleLines!.length - 1 ? ' ' : null}
-                  </span>
-                ))
-              : presentation.title}
-          </h1>
-          {supportingDetail ? (
-            <p className={resultRevealEnabled ? 'pending-result-hint' : undefined}>
-              {supportingDetail}
-            </p>
-          ) : null}
+        <div aria-atomic="true" aria-live="polite" role="status">
+          <div className="state-message state-content-enter" key={state}>
+            <h1
+              aria-label={presentation.titleLines ? presentation.title : undefined}
+            >
+              {presentation.titleLines
+                ? presentation.titleLines.map((line, index) => (
+                    <span key={line}>
+                      {line}
+                      {index < presentation.titleLines!.length - 1 ? ' ' : null}
+                    </span>
+                  ))
+                : presentation.title}
+            </h1>
+            {supportingDetail || state === 'pending' ? (
+              <p
+                aria-hidden={!supportingDetail}
+                className={resultRevealEnabled ? 'pending-result-hint' : undefined}
+              >
+                {supportingDetail}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         <button

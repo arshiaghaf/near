@@ -118,6 +118,11 @@
   max-width: 260px;
 }
 
+/* Keep the tap target still when the pending result becomes available. */
+.state-pending .state-message p {
+  min-height: 1lh;
+}
+
 .state-message p {
   max-width: 440px;
   margin: 14px 0 0;

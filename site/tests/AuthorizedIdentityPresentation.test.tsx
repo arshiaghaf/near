@@ -54,6 +54,20 @@ describe('authorized interaction host', () => {
     },
   );
 
+  it('does not preload unrelated artwork when reduced data is requested', () => {
+    const image = vi.spyOn(window, 'Image');
+    render(
+      <AuthorizedIdentityPresentation
+        {...baseProps}
+        initialInteraction={{ available: true, state: 'cooldown', retryAfterMs: 1_000, version: null }}
+      />,
+    );
+    expect(image).not.toHaveBeenCalled();
+    expect(document.querySelector('img[data-artwork-state="cooldown"]')).toHaveAttribute(
+      'src', artworkSources.cooldown,
+    );
+  });
+
   it('keeps sending unavailable after hydration when the server disallows interaction', async () => {
     const user = userEvent.setup();
     const request = vi.spyOn(globalThis, 'fetch');
@@ -140,6 +154,56 @@ describe('authorized interaction host', () => {
       .toBe('none');
     expect(new Headers(request.mock.calls[1][1]?.headers).get('x-bm-signal-version'))
       .toBe('b'.repeat(64));
+  });
+
+  it('ignores rapid repeat taps until a pending signal can be revealed', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'cookie', 'get').mockReturnValue(`__Host-bm-csrf=${'a'.repeat(43)}`);
+    const response = (state: string, version: string) => new Response(
+      JSON.stringify({ state, retryAfterMs: 500 }),
+      { headers: { 'x-bm-signal-version': version.repeat(64) } },
+    );
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(response('pending', 'b'))
+      .mockResolvedValueOnce(response('pending', 'c'))
+      .mockResolvedValueOnce(response('confirmed', 'd'));
+    render(
+      <AuthorizedIdentityPresentation
+        {...baseProps}
+        initialInteraction={{ available: true, state: 'ready', version: 'a'.repeat(64) }}
+      />,
+    );
+    const send = screen.getByRole('button', { name: baseProps.labels.primaryAction });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+    expect(send).toBeDisabled();
+    fireEvent.click(send);
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(new Set(request.mock.calls.map(([, init]) => init?.body)).size).toBe(1);
+    for (const [, init] of request.mock.calls) {
+      expect(new Headers(init?.headers).get('x-bm-signal-version')).toBe('a'.repeat(64));
+    }
+    fireEvent.click(screen.getByRole('button', { name: baseProps.labels.revealResult }));
+    expect(screen.getByText('Your little monkey was sent.')).toBeVisible();
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a restored cooldown disabled until its own deadline', async () => {
+    vi.useFakeTimers();
+    render(
+      <AuthorizedIdentityPresentation
+        {...baseProps}
+        initialInteraction={{ available: true, state: 'cooldown', retryAfterMs: 500, version: null }}
+      />,
+    );
+    const send = screen.getByRole('button', { name: baseProps.labels.primaryAction });
+    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    expect(send).toBeDisabled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(send).toBeEnabled();
   });
 
   it('reconciles a pending response-loss replay with the same opaque attempt', async () => {
