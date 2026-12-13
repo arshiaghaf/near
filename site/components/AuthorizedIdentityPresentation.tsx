@@ -96,15 +96,10 @@ export function AuthorizedIdentityPresentation({
       || initialInteraction.state === 'ambiguous')
     ? toTerminalState(initialInteraction.state)
     : null;
-  const initialViewState: NearState = initialTerminal
-    ? 'pending'
-    : !initialInteraction.available
-      ? 'ready'
-      : initialInteraction.state === 'definitive-failure'
-        ? 'definitiveFailure'
-        : initialInteraction.state;
   const [interactionState, setInteractionState] = useState<NearState>(
-    initialViewState,
+    !initialInteraction.available || initialInteraction.state === 'ready'
+      ? 'ready'
+      : initialInteraction.state === 'cooldown' ? 'cooldown' : 'pending',
   );
   const [pendingResult, setPendingResult] = useState<TerminalState | null>(initialTerminal);
   const initialRetryAfterMs = initialInteraction.available
@@ -114,10 +109,8 @@ export function AuthorizedIdentityPresentation({
   const [retryAfterMs, setRetryAfterMs] = useState(
     initialTerminal ? initialRetryAfterMs : 0,
   );
-  const [confirmedDisplayDeadlineMs, setConfirmedDisplayDeadlineMs] = useState<number | null>(
-    null,
-  );
-  const [cooldownDeadlineMs, setCooldownDeadlineMs] = useState(
+  // A cooldown starts on receipt. The confirmed display hold starts on reveal.
+  const [readyDeadlineMs, setReadyDeadlineMs] = useState(
     () => initialInteraction.available && initialInteraction.state === 'cooldown'
       ? Date.now() + initialRetryAfterMs
       : null,
@@ -146,25 +139,15 @@ export function AuthorizedIdentityPresentation({
   }, [initialInteraction]);
 
   useEffect(() => {
-    if (interactionState !== 'confirmed' || confirmedDisplayDeadlineMs === null) return;
+    if (readyDeadlineMs === null) return;
     const timer = window.setTimeout(() => {
       setPendingResult(null);
       setRetryAfterMs(0);
-      setConfirmedDisplayDeadlineMs(null);
+      setReadyDeadlineMs(null);
       setInteractionState('ready');
-    }, Math.max(0, confirmedDisplayDeadlineMs - Date.now()));
+    }, Math.max(0, readyDeadlineMs - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [confirmedDisplayDeadlineMs, interactionState]);
-
-  useEffect(() => {
-    if (interactionState !== 'cooldown' || cooldownDeadlineMs === null) return;
-    const timer = window.setTimeout(() => {
-      setRetryAfterMs(0);
-      setCooldownDeadlineMs(null);
-      setInteractionState('ready');
-    }, Math.max(0, cooldownDeadlineMs - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [cooldownDeadlineMs, interactionState]);
+  }, [readyDeadlineMs]);
 
   const signOut = async () => {
     if (leaving) return;
@@ -195,8 +178,6 @@ export function AuthorizedIdentityPresentation({
     setInteractionState('pending');
     setPendingResult(null);
     setRetryAfterMs(0);
-    setConfirmedDisplayDeadlineMs(null);
-    setCooldownDeadlineMs(null);
     const attempt = createAttempt();
     const expectedVersion = signalVersion;
     const csrf = readCsrfCookie();
@@ -218,14 +199,10 @@ export function AuthorizedIdentityPresentation({
             },
             body: JSON.stringify({ attempt }),
           });
-          if (!response.ok) {
-            window.location.replace('/');
-            return null;
-          }
+          if (!response.ok) return null;
           const returnedVersion = response.headers.get(signalVersionHeaderName);
           const parsed = parseInteractionResponse(await response.json());
           if (!parsed || !returnedVersion || !/^[0-9a-f]{64}$/u.test(returnedVersion)) {
-            window.location.replace('/');
             return null;
           }
           return { result: parsed, version: returnedVersion };
@@ -236,40 +213,29 @@ export function AuthorizedIdentityPresentation({
       return null;
     };
     try {
-      let response = await requestAttempt();
-      while (response?.result.state === 'pending') {
-        setSignalVersion(response.version);
-        const pendingForMs = response.result.retryAfterMs;
-        if (pendingForMs === undefined) {
+      // Reconcile the original attempt and version until the server resolves it.
+      for (;;) {
+        const response = await requestAttempt();
+        if (!response) {
           window.location.replace('/');
           return;
         }
-        await new Promise((resolve) => window.setTimeout(resolve, pendingForMs));
-        response = await requestAttempt();
-      }
-      if (!response) {
-        window.location.replace('/');
-        return;
-      }
-      const { result, version: resultVersion } = response;
-      setSignalVersion(resultVersion);
-      if (result.state === 'pending') {
-        window.location.replace('/');
-        return;
-      }
-      if (result.state === 'cooldown') {
+        const { result, version } = response;
+        if (result.state === 'pending') {
+          await new Promise((resolve) => window.setTimeout(resolve, result.retryAfterMs));
+          continue;
+        }
+        setSignalVersion(version);
+        if (result.state === 'cooldown') {
+          setReadyDeadlineMs(Date.now() + result.retryAfterMs);
+          setInteractionState('cooldown');
+          return;
+        }
+        setPendingResult(toTerminalState(result.state));
         setRetryAfterMs(result.retryAfterMs);
-        setCooldownDeadlineMs(Date.now() + result.retryAfterMs);
-        setInteractionState(result.state);
+        setAmbiguousRetryReady(result.state === 'ambiguous' && result.retryAfterMs === 0);
         return;
       }
-      setPendingResult(toTerminalState(result.state));
-      const nextRetryAfterMs = result.retryAfterMs;
-      setRetryAfterMs(nextRetryAfterMs);
-      setAmbiguousRetryReady(
-        result.state === 'ambiguous' && nextRetryAfterMs === 0,
-      );
-      setInteractionState('pending');
     } finally {
       requestInFlight.current = false;
     }
@@ -278,7 +244,7 @@ export function AuthorizedIdentityPresentation({
   const revealResult = () => {
     if (!pendingResult) return;
     if (pendingResult === 'confirmed') {
-      setConfirmedDisplayDeadlineMs(Date.now() + confirmedDisplayDurationMs);
+      setReadyDeadlineMs(Date.now() + confirmedDisplayDurationMs);
     }
     setInteractionState(pendingResult);
   };
