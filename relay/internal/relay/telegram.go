@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -101,7 +102,7 @@ func parseTelegramOK(reader io.Reader) (bool, error) {
 	if len(data) > telegramResponseByteLimit {
 		return false, errors.New("Telegram response exceeds limit")
 	}
-	decoder := json.NewDecoder(bytesReader(data))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('{') {
 		return false, errors.New("Telegram response is not an object")

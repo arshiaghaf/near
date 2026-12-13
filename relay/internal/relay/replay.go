@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -52,6 +52,23 @@ type ReplayStore struct {
 }
 
 func LoadReplayStore(path string) (*ReplayStore, error) {
+	entries, err := readReplayEntries(path)
+	if err != nil {
+		return nil, err
+	}
+	return &ReplayStore{
+		path:    path,
+		entries: entries,
+		persist: writeExistingOwnerOnlyFileAtomically,
+	}, nil
+}
+
+var (
+	errInvalidReplayDocument = errors.New("invalid replay state version or capacity")
+	errDuplicateReplayEntry  = errors.New("duplicate replay state entry")
+)
+
+func readReplayEntries(path string) (map[string]replayEntry, error) {
 	data, err := readOwnerOnlyRegularFile(path, 1<<20)
 	if err != nil {
 		return nil, err
@@ -61,23 +78,19 @@ func LoadReplayStore(path string) (*ReplayStore, error) {
 		return nil, err
 	}
 	if document.Version != replayStateVersion || len(document.Entries) > ReplayCapacity {
-		return nil, errors.New("invalid replay state version or capacity")
+		return nil, errInvalidReplayDocument
 	}
-	store := &ReplayStore{
-		path:    path,
-		entries: make(map[string]replayEntry, len(document.Entries)),
-		persist: writeExistingOwnerOnlyFileAtomically,
-	}
+	entries := make(map[string]replayEntry, len(document.Entries))
 	for _, entry := range document.Entries {
 		if err := validateReplayEntry(entry); err != nil {
 			return nil, err
 		}
-		if _, duplicate := store.entries[entry.KeyHash]; duplicate {
-			return nil, errors.New("duplicate replay state entry")
+		if _, duplicate := entries[entry.KeyHash]; duplicate {
+			return nil, errDuplicateReplayEntry
 		}
-		store.entries[entry.KeyHash] = entry
+		entries[entry.KeyHash] = entry
 	}
-	return store, nil
+	return entries, nil
 }
 
 func validateReplayEntry(entry replayEntry) error {
@@ -107,7 +120,6 @@ func (store *ReplayStore) Reserve(
 ) (replayDisposition, error) {
 	return store.reserveHash(hashReplayKey(replayKey), now, authorizeNew)
 }
-
 
 func (store *ReplayStore) reserveHash(keyHash string, now time.Time, authorizeNew func() error) (replayDisposition, error) {
 	store.mu.Lock()
@@ -152,7 +164,6 @@ func (store *ReplayStore) Settle(
 	return store.settleHash(hashReplayKey(replayKey), outcome)
 }
 
-
 func (store *ReplayStore) settleHash(keyHash string, outcome protocol.Outcome) error {
 	if !validOutcome(outcome) {
 		return errors.New("invalid settlement outcome")
@@ -166,7 +177,7 @@ func (store *ReplayStore) settleHash(keyHash string, outcome protocol.Outcome) e
 	if !exists || entry.State != replayReserved {
 		return errors.New("missing reserved replay entry")
 	}
-	candidate := cloneEntries(store.entries)
+	candidate := maps.Clone(store.entries)
 	entry.State = replayTerminal
 	entry.Outcome = outcome
 	candidate[keyHash] = entry
@@ -178,31 +189,18 @@ func (store *ReplayStore) settleHash(keyHash string, outcome protocol.Outcome) e
 }
 
 func (store *ReplayStore) verifyDiskLocked() error {
-	data, err := readOwnerOnlyRegularFile(store.path, 1<<20)
-	if err != nil {
-		return err
-	}
-	var document replayDocument
-	if err := decodeStrictJSON(data, &document); err != nil {
-		return err
-	}
-	if document.Version != replayStateVersion || len(document.Entries) > ReplayCapacity {
+	durable, err := readReplayEntries(store.path)
+	switch err {
+	case errInvalidReplayDocument:
 		return errors.New("invalid durable replay state")
-	}
-	durable := make(map[string]replayEntry, len(document.Entries))
-	for _, entry := range document.Entries {
-		if err := validateReplayEntry(entry); err != nil {
-			return err
+	case errDuplicateReplayEntry:
+		return errors.New("duplicate durable replay entry")
+	case nil:
+		if store.entries == nil || !maps.Equal(durable, store.entries) {
+			return errors.New("durable replay state changed unexpectedly")
 		}
-		if _, duplicate := durable[entry.KeyHash]; duplicate {
-			return errors.New("duplicate durable replay entry")
-		}
-		durable[entry.KeyHash] = entry
 	}
-	if !reflect.DeepEqual(durable, store.entries) {
-		return errors.New("durable replay state changed unexpectedly")
-	}
-	return nil
+	return err
 }
 
 func (store *ReplayStore) persistEntries(entries map[string]replayEntry) error {
@@ -221,14 +219,6 @@ func (store *ReplayStore) persistEntries(entries map[string]replayEntry) error {
 		return fmt.Errorf("replay state exceeds size limit")
 	}
 	return store.persist(store.path, data)
-}
-
-func cloneEntries(source map[string]replayEntry) map[string]replayEntry {
-	result := make(map[string]replayEntry, len(source))
-	for key, entry := range source {
-		result[key] = entry
-	}
-	return result
 }
 
 func hashReplayKey(key [32]byte) string {
