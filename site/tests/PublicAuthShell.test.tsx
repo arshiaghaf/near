@@ -10,7 +10,7 @@ describe('PublicAuthShell', () => {
 
     const action = screen.getByRole('button', { name: 'Verify' });
     expect(action).toBeDisabled();
-    expect(action).toHaveAccessibleDescription('Continue is not available yet.');
+    expect(action).toHaveAccessibleDescription('Verify is not available yet.');
     await user.click(action);
     expect(fetchSpy).not.toHaveBeenCalled();
   });

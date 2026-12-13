@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useIdentityHydration } from '@/components/useIdentityHydration';
 import { NearExperience } from '@/components/NearExperience';
 import { MonkeyAssetWarmup } from '@/components/MonkeyAssetWarmup';
 import { PublicAuthShell } from '@/components/PublicAuthShell';
@@ -34,9 +35,7 @@ export interface AuthorizedIdentityPresentationProps {
 
 const csrfCookieName = '__Host-bm-csrf';
 const signalVersionHeaderName = 'x-bm-signal-version';
-const subscribeToHydration = () => () => {};
-const clientHydrated = () => true;
-const serverHydrated = () => false;
+
 function readCsrfCookie(): string | null {
   const matches = document.cookie
     .split(';')
@@ -90,8 +89,7 @@ export function AuthorizedIdentityPresentation({
   presentations,
 }: AuthorizedIdentityPresentationProps) {
   const [leaving, setLeaving] = useState(false);
-  // Server-rendered controls must wait until React attaches their handlers.
-  const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
+  const hydrated = useIdentityHydration();
   const initialTerminal = initialInteraction.available
     && (initialInteraction.state === 'confirmed'
       || initialInteraction.state === 'definitive-failure'
@@ -131,22 +129,6 @@ export function AuthorizedIdentityPresentation({
     initialInteraction.available ? initialInteraction.version : null,
   );
   const requestInFlight = useRef(false);
-
-  useEffect(() => {
-    const reloadAfterHistoryRestore = (event: PageTransitionEvent) => {
-      if (event.persisted) window.location.reload();
-    };
-    window.addEventListener('pageshow', reloadAfterHistoryRestore);
-    return () => window.removeEventListener('pageshow', reloadAfterHistoryRestore);
-  }, []);
-
-  useEffect(() => {
-    for (const source of [brandImageSrc, artworkSources.ready]) {
-      const image = new window.Image();
-      image.decoding = 'async';
-      image.src = source;
-    }
-  }, [artworkSources.ready, brandImageSrc]);
 
   useEffect(() => {
     if (pendingResult !== 'ambiguous' || retryAfterMs <= 0) return;
@@ -309,11 +291,7 @@ export function AuthorizedIdentityPresentation({
       <NearExperience
         artworkSources={artworkSources}
         brandImageSrc={brandImageSrc}
-        labels={{
-          primaryAction: labels.primaryAction,
-          revealResult: labels.revealResult,
-          signOut: labels.signOut,
-        }}
+        labels={labels}
         onRevealResult={hydrated && pendingResult ? revealResult : undefined}
         onRetry={hydrated && interactionState === 'definitiveFailure' ? submitAttempt : undefined}
         onRetryAmbiguous={

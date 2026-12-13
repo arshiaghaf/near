@@ -54,6 +54,20 @@ describe('authorized interaction host', () => {
     },
   );
 
+  it('does not preload unrelated artwork when reduced data is requested', () => {
+    const image = vi.spyOn(window, 'Image');
+    render(
+      <AuthorizedIdentityPresentation
+        {...baseProps}
+        initialInteraction={{ available: true, state: 'cooldown', retryAfterMs: 1_000, version: null }}
+      />,
+    );
+    expect(image).not.toHaveBeenCalled();
+    expect(document.querySelector('img[data-artwork-state="cooldown"]')).toHaveAttribute(
+      'src', artworkSources.cooldown,
+    );
+  });
+
   it('keeps sending unavailable after hydration when the server disallows interaction', async () => {
     const user = userEvent.setup();
     const request = vi.spyOn(globalThis, 'fetch');

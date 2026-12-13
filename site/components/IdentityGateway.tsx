@@ -8,7 +8,8 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
+import { useIdentityHydration } from '@/components/useIdentityHydration';
 import {
   PublicAuthShell,
   type PublicAuthShellState,
@@ -25,9 +26,6 @@ type AuthenticationOptionsResponse = {
 };
 
 const csrfHeaderName = 'x-bm-csrf';
-const subscribeToHydration = () => () => {};
-const clientHydrated = () => true;
-const serverHydrated = () => false;
 
 async function readJson(response: Response): Promise<unknown> {
   if (!response.ok || response.headers.get('content-type') !== 'application/json') {
@@ -60,16 +58,7 @@ function isOptionsResponse(
 
 export function IdentityGateway() {
   const [state, setState] = useState<PublicAuthShellState>('ready');
-  // Server-rendered controls must wait until React attaches their handlers.
-  const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
-
-  useEffect(() => {
-    const revalidateAfterHistoryRestore = (event: PageTransitionEvent) => {
-      if (event.persisted) window.location.reload();
-    };
-    window.addEventListener('pageshow', revalidateAfterHistoryRestore);
-    return () => window.removeEventListener('pageshow', revalidateAfterHistoryRestore);
-  }, []);
+  const hydrated = useIdentityHydration();
 
   const authenticate = async () => {
     if (state === 'working') return;

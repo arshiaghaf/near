@@ -365,12 +365,42 @@ test('completes local cancellation, registration, authentication, and sign-out w
   )).length;
   const beforeSignal = interactionCount();
   expect(beforeSignal).toBe(0);
-  await page.getByRole('button', { name: 'Ask the recipient to reach out gently' }).click();
-  await expect(page.getByText('Sending your little monkey…')).toBeVisible();
+  const viewports = [
+    { width: 320, height: 568 },
+    { width: 390, height: 664 },
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ];
+  const tapTargetPositions = async () => {
+    const positions = [];
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      positions.push(await page.locator('.monkey-control').evaluate((button: HTMLElement) => button.offsetTop));
+    }
+    return positions;
+  };
+  const delivery = Promise.withResolvers<void>();
+  await page.route('**/api/interaction', async (route) => {
+    await delivery.promise;
+    await route.continue();
+  }, { times: 1 });
+  let beforeReveal;
+  try {
+    await monkeyAction.click();
+    await expect(page.getByText('Sending your little monkey…')).toBeVisible();
+    await expect(monkeyAction).toBeDisabled();
+    await expect(page.getByText('Tap the little monkey again.')).toHaveCount(0);
+    beforeReveal = await tapTargetPositions();
+  } finally {
+    delivery.resolve();
+  }
   const revealFailure = page.getByRole('button', {
     name: 'Reveal whether the little monkey was sent',
   });
   await expect(revealFailure).toBeEnabled();
+  await expect(page.getByText('Tap the little monkey again.')).toBeVisible();
+  expect(await tapTargetPositions()).toEqual(beforeReveal);
+  await page.setViewportSize({ width: 440, height: 956 });
   expect(interactionCount()).toBe(beforeSignal + 1);
   await revealFailure.click();
   await expect(page.getByText('Nothing was sent yet.')).toBeVisible();
