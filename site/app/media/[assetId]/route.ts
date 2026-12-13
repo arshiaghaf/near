@@ -15,26 +15,6 @@ const unavailable = () => new Response('Not found', {
   headers: noStoreHeaders('text/plain; charset=utf-8'),
 });
 
-async function loadAsset(assetId: keyof typeof protectedAssetFiles) {
-  const binding = getProtectedAssetBinding();
-  if (process.env.NODE_ENV !== 'development' && binding) {
-    const response = await binding.fetch(
-      new Request(`https://assets.invalid/__bm_private/${assetId}.png`),
-    );
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
-  }
-  try {
-    return await readFile(path.join(
-      process.cwd(),
-      'protected-assets',
-      'monkey',
-      protectedAssetFiles[assetId],
-    ));
-  } catch {
-    return null;
-  }
-}
-
 async function serve(
   request: Request,
   context: { params: Promise<{ assetId: string }> },
@@ -44,11 +24,33 @@ async function serve(
   if (!authority.authorized) return unavailable();
   const { assetId } = await context.params;
   if (!isProtectedAssetId(assetId)) return unavailable();
-  const bytes = await loadAsset(assetId);
-  if (!bytes) return unavailable();
   const headers = noStoreHeaders('image/png');
-  headers.set('Content-Length', String(bytes.byteLength));
-  return new Response(includeBody ? bytes : null, { headers });
+  const binding = getProtectedAssetBinding();
+  if (process.env.NODE_ENV !== 'development' && binding) {
+    const asset = await binding.fetch(
+      new Request(`https://assets.invalid/__bm_private/${assetId}.png`, {
+        method: includeBody ? 'GET' : 'HEAD',
+      }),
+    );
+    if (!asset.ok) return unavailable();
+    // Forward only the body and its length, never the asset binding's cache headers.
+    const length = asset.headers.get('Content-Length');
+    if (length !== null) headers.set('Content-Length', length);
+    return new Response(includeBody ? asset.body : null, { headers });
+  }
+
+  try {
+    const bytes = await readFile(path.join(
+      process.cwd(),
+      'protected-assets',
+      'monkey',
+      protectedAssetFiles[assetId],
+    ));
+    headers.set('Content-Length', String(bytes.byteLength));
+    return new Response(includeBody ? bytes : null, { headers });
+  } catch {
+    return unavailable();
+  }
 }
 
 export function GET(
