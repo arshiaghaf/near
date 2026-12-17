@@ -88,8 +88,15 @@ jobs:
       - name: Audit the packaged artifact
         run: npm run artifact:check
       # This suite packages offline and uses local workerd/D1 with fake delivery.
-      - name: Production artifact browser tests
-        run: npm run test:browser:production
+      - name: Production artifact browser tests (eight independent fixtures)
+        run: |
+          failed=0
+          for attempt in {1..8}; do
+            echo "::group::Synthetic production browser run $attempt"
+            npm run test:browser:production || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - name: Provider-free demo browser tests
         if: ${{ !cancelled() }}
         run: npm run test:browser:demo
