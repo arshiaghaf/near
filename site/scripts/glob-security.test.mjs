@@ -1,51 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
-import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { minify } from '@node-minify/core';
 
-const require = createRequire(import.meta.url);
-const coreRequire = createRequire(require.resolve('@node-minify/core'));
-// Older glob releases do not export package.json, and the CLI layout changes.
-let globRoot = path.dirname(coreRequire.resolve('glob'));
-let metadata;
-for (;;) {
-  const metadataPath = path.join(globRoot, 'package.json');
-  const candidate = existsSync(metadataPath) ? JSON.parse(readFileSync(metadataPath, 'utf8')) : null;
-  if (candidate?.name === 'glob') { metadata = candidate; break; }
-  const parent = path.dirname(globRoot);
-  assert.notEqual(parent, globRoot, 'Could not resolve the minifier glob package.');
-  globRoot = parent;
-}
-const cli = path.resolve(globRoot, typeof metadata.bin === 'string' ? metadata.bin : metadata.bin.glob);
+test('the minifier no longer depends on the standalone glob CLI', async () => {
+  const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  for (const name of ['@node-minify/core', '@node-minify/utils']) {
+    const entry = lock.packages['node_modules/' + name];
+    assert.ok(entry, name + ' must be present in the locked minifier graph');
+    assert.equal(entry.dependencies?.glob, undefined, name + ' must not depend on the standalone glob CLI');
+  }
+});
 
-for (const filename of ['$(touch injected)', 'ordinary;touch injected', 'ordinary file.txt']) {
-  test(`minifier glob CLI passes filename literally: ${filename}`, async t => {
-    const scratch = await mkdtemp(path.join(os.tmpdir(), 'near-glob-security-'));
+for (const inputKind of ['string', 'array']) {
+  test('the minifier expands ' + inputKind + ' wildcard input through its public API', async t => {
+    const scratch = await mkdtemp(path.join(os.tmpdir(), 'near-minifier-input-'));
     t.after(() => rm(scratch, { recursive: true, force: true }));
-    await writeFile(path.join(scratch, filename), 'synthetic');
-    const output = execFileSync(process.execPath, [cli, '-c', 'echo', '*'], {
-      cwd: scratch,
-      encoding: 'utf8',
-      timeout: 5_000,
+    const first = 'const first = 1;';
+    const second = 'const second = 2;';
+    await writeFile(path.join(scratch, 'first.js'), first);
+    await writeFile(path.join(scratch, 'with space.js'), second);
+    await writeFile(path.join(scratch, 'excluded.txt'), 'excluded');
+    const pattern = path.join(scratch, '*.js');
+    const output = path.join(scratch, 'bundle.txt');
+    const included = [];
+    await minify({
+      input: inputKind === 'array' ? [pattern] : pattern,
+      output,
+      compressor: async ({ content }) => {
+        included.push(String(content));
+        return { code: 'synthetic bundle' };
+      },
     });
-    assert.deepEqual(await readdir(scratch), [filename]);
-    assert.ok(output.includes(filename), 'The matched filename must reach the command unchanged.');
+    const content = included.join('\n');
+    assert.ok(content.includes(first));
+    assert.ok(content.includes(second));
+    assert.ok(!content.includes('excluded'));
+    assert.equal(await readFile(output, 'utf8'), 'synthetic bundle');
   });
 }
-
-test('minifier glob library retains string and array wildcard support', async t => {
-  const scratch = await mkdtemp(path.join(os.tmpdir(), 'near-glob-library-'));
-  t.after(() => rm(scratch, { recursive: true, force: true }));
-  for (const filename of ['first.js', 'with space.js', 'excluded.txt']) {
-    await writeFile(path.join(scratch, filename), 'synthetic');
-  }
-  const { globSync } = coreRequire('glob');
-  const pattern = path.join(scratch, '*.js');
-  const expected = ['first.js', 'with space.js'].map(name => path.join(scratch, name)).sort();
-  assert.deepEqual(globSync(pattern).sort(), expected);
-  assert.deepEqual(globSync([pattern]).sort(), expected);
-});

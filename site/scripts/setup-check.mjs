@@ -32,7 +32,11 @@ export function checkSetup(config, configPath, maintenance) {
   if (config.workers_dev !== false || config.preview_urls !== false || config.upload_source_maps !== false) errors.push('public preview/source-map policy');
   if (!canonicalPath(config.main, 'worker.ts')) errors.push('guarded Worker entrypoint path');
   if (!exactKeys(config.alias, ['server-only']) || !canonicalPath(config.alias['server-only'], 'node_modules/server-only/empty.js')) errors.push('server-only alias path');
-  if (!exactKeys(config.assets, ['directory','binding','run_worker_first']) || config.assets.binding !== 'ASSETS' || config.assets.run_worker_first !== true || !canonicalPath(config.assets.directory, '.open-next/assets')) errors.push('guarded packaged assets path');
+  const assetKeys = ['directory','binding','run_worker_first'];
+  const legacyAssets = exactKeys(config.assets, assetKeys);
+  const exactPathAssets = exactKeys(config.assets, [...assetKeys,'html_handling','not_found_handling'])
+    && config.assets.html_handling === 'none' && config.assets.not_found_handling === 'none';
+  if ((!legacyAssets && !exactPathAssets) || config.assets.binding !== 'ASSETS' || config.assets.run_worker_first !== true || !canonicalPath(config.assets.directory, '.open-next/assets')) errors.push('guarded packaged assets path');
   if (config.compatibility_date !== '2026-08-23' || !Array.isArray(config.compatibility_flags) || config.compatibility_flags.join(',') !== 'nodejs_compat') errors.push('tested runtime compatibility');
   if (maintenance !== undefined && (!record(maintenance) || maintenance.schemaVersion !== 1 || maintenance.origin !== origin || maintenance.databaseId !== db?.database_id || !/^[0-9a-f]{32}$/.test(maintenance.accountId ?? '') || !exactKeys(maintenance, ['schemaVersion','accountId','databaseId','origin']))) errors.push('maintenance origin/database/account consistency');
   return errors;

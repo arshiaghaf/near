@@ -19,11 +19,17 @@ const complete = () => {
   return config;
 };
 test('external private config resolves every application path', () => assert.deepEqual(checkSetup(complete(),configPath),[]));
+test('existing private configs without explicit HTML asset modes remain valid', () => {
+  const config = complete();
+  delete config.assets.html_handling;
+  delete config.assets.not_found_handling;
+  assert.deepEqual(checkSetup(config,configPath),[]);
+});
 test('rejects nonobject roots and effective configuration overrides', () => {
   for(const value of [null,false,0,'',[],{...complete(),env:{production:{assets:{directory:'protected-assets'}}}},{...complete(),build:{command:'other'}}]) assert.ok(checkSetup(value,configPath).length);
 });
 test('rejects unguarded assets and wrong entrypoint, alias, migration paths', () => {
-  for(const mutate of [c=>c.assets.directory=path.join(root,'protected-assets'),c=>c.assets.run_worker_first=false,c=>c.main='worker.ts',c=>c.alias['server-only']='empty.js',c=>c.d1_databases[0].migrations_dir='../migrations',c=>c.assets.experimental_serve_directly=true]) {const c=complete();mutate(c);assert.ok(checkSetup(c,configPath).length);}
+  for(const mutate of [c=>c.assets.directory=path.join(root,'protected-assets'),c=>c.assets.run_worker_first=false,c=>c.assets.html_handling='auto-trailing-slash',c=>delete c.assets.not_found_handling,c=>c.main='worker.ts',c=>c.alias['server-only']='empty.js',c=>c.d1_databases[0].migrations_dir='../migrations',c=>c.assets.experimental_serve_directly=true]) {const c=complete();mutate(c);assert.ok(checkSetup(c,configPath).length);}
 });
 test('canonical trusted HTTPS origins reject local/IP/reserved/malformed inputs', () => {
   for(const origin of ['https://127.0.0.1','https://[::1]','https://localhost','https://app..owner.net','https://app.example','https://app.invalid','https://app.test','https://app.local','https://app.internal','https://app.example.com','https://app.owner.net/','https://APP.owner.net','https://app.owner.net:443','https://u@app.owner.net','http://app.owner.net','https://-app.owner.net','https://app.owner-.net']) assert.equal(validProductionOrigin(origin),false,origin);

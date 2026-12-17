@@ -29,7 +29,7 @@ try {
   const configPath=path.join(scratch,'private-worker.json');await writeFile(configPath,JSON.stringify(config));assert.deepEqual(checkSetup(config,configPath),[]);
   const output=run(path.join(root,'node_modules/.bin/wrangler'),['deploy','--dry-run','--config',configPath,'--outdir',path.join(scratch,'artifact')]);
   assert.match(output,/dry.run/i);console.log('External private config: static validation and offline Wrangler packaging passed.');
-  const appOptions={name:'application',routes:['app.owner-domain.net/*'],modules: (await readdir(path.join(scratch,'artifact'))).filter(name=>name.endsWith('.js')||name.endsWith('.wasm')).sort((a,b)=>a==='worker.js'?-1:b==='worker.js'?1:a.localeCompare(b)).map(name=>({type:name.endsWith('.wasm')?'CompiledWasm':'ESModule',path:path.join(scratch,'artifact',name)})),modulesRoot:path.join(scratch,'artifact'),compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,bindings:config.vars,d1Databases:{DB:'synthetic-browser-db'},assets:{directory:config.assets.directory,binding:'ASSETS',run_worker_first:true},serviceBindings:{BABYMONKEY_RELAY_MTLS:'fake-relay'},outboundService:'blocked-network'};
+  const appOptions={name:'application',routes:['app.owner-domain.net/*'],modules: (await readdir(path.join(scratch,'artifact'))).filter(name=>name.endsWith('.js')||name.endsWith('.wasm')).sort((a,b)=>a==='worker.js'?-1:b==='worker.js'?1:a.localeCompare(b)).map(name=>({type:name.endsWith('.wasm')?'CompiledWasm':'ESModule',path:path.join(scratch,'artifact',name)})),modulesRoot:path.join(scratch,'artifact'),compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,bindings:config.vars,d1Databases:{DB:'synthetic-browser-db'},assets:{directory:config.assets.directory,binding:'ASSETS',run_worker_first:true,html_handling:config.assets.html_handling,not_found_handling:config.assets.not_found_handling},serviceBindings:{BABYMONKEY_RELAY_MTLS:'fake-relay'},outboundService:'blocked-network'};
   const auxiliary=[{name:'fake-relay',modules:true,script:`export default {fetch(){return new Response('{"v":1,"outcome":"definitive-failure"}',{headers:{'content-type':'application/vnd.babymonkey.fixed-notification.v1+json'}})}}`},{name:'blocked-network',modules:true,script:`export default {fetch(){return new Response('External network disabled',{status:403})}}`}];
   const options={cf:false,telemetry:{enabled:false},resourceTmpPath:path.join(scratch,'runtime-tmp'),resourcePersistencePath:path.join(scratch,'d1'),workers:[appOptions,...auxiliary]};
   mf=new Miniflare(convertV4MiniflareOptions(options));const db=await mf.getD1Database('DB');
@@ -44,7 +44,7 @@ try {
     try {const response=await (await rejected.getWorker('application')).fetch(origin); const body=await response.text();if(response.status!==404)console.error(body);assert.equal(response.status,404);} finally {await rejected.dispose();}
   }
   console.log('Correct production bindings accepted; local authority flags and local origins rejected by actual artifact.');
-  run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(scratch,'key.pem'),'-out',path.join(scratch,'cert.pem'),'-days','1','-subj','/CN=app.owner-domain.net']);
+  run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(scratch,'key.pem'),'-out',path.join(scratch,'cert.pem'),'-days','1','-subj','/CN=app.owner-domain.net','-addext','subjectAltName=DNS:app.owner-domain.net']);
   const handleRequest=async(req,res)=>{
     const controller=new AbortController();requestControllers.add(controller);
     const cancel=()=>controller.abort();res.once('close',cancel);
@@ -66,7 +66,7 @@ try {
   proxy=createHTTPServer((_req,res)=>{res.writeHead(403);res.end();});const sockets=new Set();
   proxy.on('connect',(req,socket,head)=>{if(req.url!=='app.owner-domain.net:443'){socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');return;}const upstream=connect(tlsPort,'127.0.0.1',()=>{if(socket.destroyed){upstream.destroy();return;}socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');upstream.write(head);socket.pipe(upstream);upstream.pipe(socket);});sockets.add(socket);sockets.add(upstream);socket.on('close',()=>{sockets.delete(socket);upstream.destroy();});socket.on('error',()=>upstream.destroy());upstream.on('close',()=>sockets.delete(upstream));upstream.on('error',()=>socket.destroy());});const proxyPort=await listen(proxy);
   process.send?.({ready:true});
-  test=spawn(process.execPath,[path.join(root,'node_modules/@playwright/test/cli.js'),'test','--config','playwright.cloudflare.config.ts',...process.argv.slice(2)],{cwd:root,stdio:'inherit',env:{...process.env,NEAR_TEST_PROXY:`http://127.0.0.1:${proxyPort}`,NEAR_TEST_INVITATION:token,NEAR_TEST_ORIGIN:origin}});
+  test=spawn(process.execPath,[path.join(root,'node_modules/@playwright/test/cli.js'),'test','--config','playwright.cloudflare.config.ts',...process.argv.slice(2)],{cwd:root,stdio:'inherit',env:{...process.env,NEAR_TEST_PROXY:`http://127.0.0.1:${proxyPort}`,NEAR_TEST_TLS_PORT:String(tlsPort),NEAR_TEST_TLS_CERTIFICATE:path.join(scratch,'cert.pem'),NEAR_TEST_INVITATION:token,NEAR_TEST_ORIGIN:origin}});
   process.exitCode=await new Promise(resolve=>test.once('exit',code=>resolve(code??1)));
   for(const socket of sockets)socket.destroy();
 } finally {
