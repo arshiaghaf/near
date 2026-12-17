@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Response } from '@playwright/test';
+import { forwardBeforeDropping, probe } from './production-probe';
 import {
   expectDevelopmentStylesExcluded,
   expectInfrastructureValuesExcluded,
@@ -16,7 +17,6 @@ test('serves only the public shell before local Workers authorization', async ({
   baseURL,
   context,
   page,
-  request,
 }) => {
   const requests: Array<{ resourceType: string; url: string }> = [];
   const failedRequests: string[] = [];
@@ -85,7 +85,7 @@ test('serves only the public shell before local Workers authorization', async ({
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 
-  const prefetchResponse = await request.get('/', {
+  const prefetchResponse = await probe.get('/', {
     headers: {
       RSC: '1',
       'Next-Router-Prefetch': '1',
@@ -96,15 +96,14 @@ test('serves only the public shell before local Workers authorization', async ({
   expectProtectedContentExcludedFromText(prefetchBody, 'Workers prefetch response');
   expectInfrastructureValuesExcludedFromText(prefetchBody, 'Workers prefetch response');
 
-  // The local HTTPS tunnel can reset a reused socket during this burst of GETs.
   for (const assetPath of forbiddenPublicArtworkPaths) {
-    const assetResponse = await request.get(assetPath, { maxRetries: 2 });
+    const assetResponse = await probe.get(assetPath);
     expect(assetResponse.status(), assetPath).toBe(404);
   }
-  const knownProtectedAsset = await request.get(
+  const knownProtectedAsset = await probe.get(
     '/media/6xP9jFbD2mQvL7aWrN4tYsHkC8eZuG1o',
   );
-  const unknownProtectedAsset = await request.get(
+  const unknownProtectedAsset = await probe.get(
     '/media/00000000000000000000000000000000',
   );
   expect({
@@ -119,7 +118,7 @@ test('serves only the public shell before local Workers authorization', async ({
     status: unknownProtectedAsset.status(),
   });
 
-  const forgedMutation = await request.post('/api/interaction', {
+  const forgedMutation = await probe.post('/api/interaction', {
     headers: { origin: 'https://app.owner-domain.net', 'sec-fetch-site': 'same-origin', 'x-bm-csrf': 'A'.repeat(43), 'x-bm-signal-version': 'none', cookie: `__Host-bm-session=${'A'.repeat(43)}; __Host-bm-csrf=${'A'.repeat(43)}` },
     data: { attempt: 'A'.repeat(43) },
   });
@@ -140,8 +139,8 @@ test('serves only the public shell before local Workers authorization', async ({
   ];
   for (const [knownPath, unknownPath] of encodedPrivateAttempts) {
     const [knownResponse, unknownResponse] = await Promise.all([
-      request.get(knownPath),
-      request.get(unknownPath),
+      probe.get(knownPath),
+      probe.get(unknownPath),
     ]);
     const knownBody = await knownResponse.body();
     const unknownBody = await unknownResponse.body();
@@ -168,7 +167,7 @@ test('serves only the public shell before local Workers authorization', async ({
     `/%5Fnext/image?url=${encodeURIComponent(privateSource)}&w=640&q=75`,
   ];
   for (const optimizerPath of optimizerAttempts) {
-    const response = await request.get(optimizerPath);
+    const response = await probe.get(optimizerPath);
     const body = await response.body();
     expect(response.status(), optimizerPath).toBe(404);
     expect(response.headers()['cache-control'], optimizerPath).toContain('no-store');
@@ -187,10 +186,7 @@ test('excludes protected UI and source maps from OpenNext artifacts', async () =
 });
 
 test('completes local cancellation, registration, authentication, and sign-out with a virtual passkey', async ({
-  browser,
-  baseURL,
   page,
-  request,
 }) => {
   const invitation = process.env.NEAR_TEST_INVITATION;
   expect(invitation).toMatch(/^[A-Za-z0-9_-]{43}$/u);
@@ -205,7 +201,7 @@ test('completes local cancellation, registration, authentication, and sign-out w
     }
   });
 
-  const unauthenticatedArtwork = await request.get(
+  const unauthenticatedArtwork = await probe.get(
     '/media/6xP9jFbD2mQvL7aWrN4tYsHkC8eZuG1o',
   );
   expect(unauthenticatedArtwork.status()).toBe(404);
@@ -279,8 +275,9 @@ test('completes local cancellation, registration, authentication, and sign-out w
   await expect(protectedImage).toBeVisible();
   expect(await protectedImage.getAttribute('src')).toMatch(/^\/media\//u);
   const artworkPath = '/media/6xP9jFbD2mQvL7aWrN4tYsHkC8eZuG1o';
-  const artwork = await page.context().request.get(artworkPath, { maxRetries: 2 });
-  const metadata = await page.context().request.head(artworkPath, { maxRetries: 2 });
+  const cookie = (await page.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
+  const artwork = await probe.get(artworkPath, { headers: { cookie } });
+  const metadata = await probe.head(artworkPath, { headers: { cookie } });
   for (const response of [artwork, metadata]) {
     expect(response.status()).toBe(200);
     expect(response.headers()).toMatchObject({
@@ -410,7 +407,7 @@ test('completes local cancellation, registration, authentication, and sign-out w
   await page.route('**/api/interaction', async (route) => {
     if (loseFirstRetryResponse) {
       loseFirstRetryResponse = false;
-      await route.fetch();
+      expect((await forwardBeforeDropping(route.request())).ok()).toBe(true);
       await route.abort('failed');
       return;
     }
@@ -424,7 +421,7 @@ test('completes local cancellation, registration, authentication, and sign-out w
   await page.unroute('**/api/interaction');
 
   await page.route('**/api/identity/signout', async (route) => {
-    await route.fetch();
+    expect((await forwardBeforeDropping(route.request())).ok()).toBe(true);
     await route.abort('failed');
   });
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -436,15 +433,13 @@ test('completes local cancellation, registration, authentication, and sign-out w
   await expect(page.locator('[data-view="experience"]')).toHaveCount(0);
   await page.goto('/');
   await expect(page.locator('[data-auth-state="ready"]')).toBeVisible();
-  const isolated = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, proxy: { server: process.env.NEAR_TEST_PROXY! } });
-  const unauthorizedRsc = await isolated.request.get('/', {
+  const unauthorizedRsc = await probe.get('/', {
     headers: { RSC: '1', 'Next-Router-Prefetch': '1' },
   });
   expectProtectedContentExcludedFromText(
     await unauthorizedRsc.text(),
     'post-sign-out unauthorized RSC response',
   );
-  await isolated.close();
   await page.screenshot({ path: test.info().outputPath('near-production-public.png') });
   await client.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
 });
