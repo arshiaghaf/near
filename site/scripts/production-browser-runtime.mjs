@@ -17,6 +17,11 @@ await validateOwnedDirectory(scratch);
 const origin='https://app.owner-domain.net';
 let mf,tls,proxy,test;
 const requests = new Set();
+const diag=[];
+const trace = (...row)=>diag.push([Math.round(performance.now()),...row]);
+let seq=0;
+const ids=new WeakMap();
+const socketId=socket=>{let id=ids.get(socket);if(!id){id=++seq;ids.set(socket,id);}return id;};
 const requestControllers = new Set();
 const run=(cmd,args)=>{const result=spawnSync(cmd,args,{cwd:root,encoding:'utf8',env:{...process.env,CLOUDFLARE_CF_FETCH_ENABLED:'false',WRANGLER_SEND_METRICS:'false',WRANGLER_SEND_ERROR_REPORTS:'false'}});if(result.status!==0)throw new Error(result.stderr||result.stdout);return result.stdout;};
 const listen=server=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>resolve(server.address().port));});
@@ -47,27 +52,34 @@ try {
   run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(scratch,'key.pem'),'-out',path.join(scratch,'cert.pem'),'-days','1','-subj','/CN=app.owner-domain.net']);
   const handleRequest=async(req,res)=>{
     const controller=new AbortController();requestControllers.add(controller);
-    const cancel=()=>controller.abort();res.once('close',cancel);
+    const id=socketId(req.socket);
+    trace('req',id,req.socket.remotePort,req.method,req.url.startsWith('/media/') ? '/media/*' : req.url.startsWith('/_next/') ? '/_next/*' : req.url.split('?')[0],req.headers.connection);
+    const cancel=()=>{trace('response close',id,res.writableFinished,res.headersSent);controller.abort();};res.once('close',cancel);
     try {if(req.headers.host!=='app.owner-domain.net'){res.writeHead(404);res.end();return;}
       const body=['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(await Array.fromAsync(req));
       const response=await (await mf.getWorker('application')).fetch(origin+req.url,{method:req.method,headers:req.headers,body,redirect:'manual',signal:controller.signal});
-      res.statusCode=response.status;response.headers.forEach((value,key)=>{if(!['set-cookie','content-encoding','content-length','transfer-encoding'].includes(key))res.setHeader(key,value);});
+      trace('worker response',id,response.status);res.statusCode=response.status;response.headers.forEach((value,key)=>{if(!['set-cookie','content-encoding','content-length','transfer-encoding'].includes(key))res.setHeader(key,value);});
       const cookies=response.headers.getSetCookie();if(cookies.length)res.setHeader('set-cookie',cookies);
       // Browser cancellation must cancel the workerd response too, so disposal
       // does not wait forever for an unread response paused by backpressure.
       if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
-    }catch(error){if(res.destroyed)return;console.error(error);res.writeHead(500);res.end();}
+    }catch(error){trace('handler error',id,error.name,error.code,error.cause?.code,res.destroyed,res.headersSent);if(res.destroyed)return;console.error(error);res.writeHead(500);res.end();}
     finally{res.off('close',cancel);requestControllers.delete(controller);}
   };
   tls=createHTTPSServer({key:await readFile(path.join(scratch,'key.pem')),cert:await readFile(path.join(scratch,'cert.pem'))},(req,res)=>{
     const request=handleRequest(req,res);requests.add(request);
     request.finally(()=>requests.delete(request)).catch(error=>{console.error(error);process.exitCode=1;});
-  });const tlsPort=await listen(tls);
+  });
+  tls.on('tlsClientError',(e,s)=>trace('tls error',s.remotePort,e.code));
+  tls.on('clientError',(e,s)=>trace('http client error',s.remotePort,e.code));
+  tls.on('secureConnection',s=>trace('TLS established',socketId(s),s.remotePort));
+  const tlsPort=await listen(tls);
   proxy=createHTTPServer((_req,res)=>{res.writeHead(403);res.end();});const sockets=new Set();
-  proxy.on('connect',(req,socket,head)=>{if(req.url!=='app.owner-domain.net:443'){socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');return;}const upstream=connect(tlsPort,'127.0.0.1',()=>{if(socket.destroyed){upstream.destroy();return;}socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');upstream.write(head);socket.pipe(upstream);upstream.pipe(socket);});sockets.add(socket);sockets.add(upstream);socket.on('close',()=>{sockets.delete(socket);upstream.destroy();});socket.on('error',()=>upstream.destroy());upstream.on('close',()=>sockets.delete(upstream));upstream.on('error',()=>socket.destroy());});const proxyPort=await listen(proxy);
+  proxy.on('connect',(req,socket,head)=>{if(req.url!=='app.owner-domain.net:443'){socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');return;}const id=socketId(socket);trace('connect received',id,head.length);const upstream=connect(tlsPort,'127.0.0.1',()=>{trace('connect forwarded',id,upstream.localPort);if(socket.destroyed){upstream.destroy();return;}socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');upstream.write(head);socket.pipe(upstream);upstream.pipe(socket);});sockets.add(socket);sockets.add(upstream);socket.on('close',hadError=>{trace('proxy browser close',id,hadError);sockets.delete(socket);upstream.destroy();});socket.on('error',e=>{trace('proxy browser error',id,e.code);upstream.destroy();});upstream.on('close',hadError=>{trace('proxy tls close',id,hadError);sockets.delete(upstream);});upstream.on('error',e=>{trace('proxy tls error',id,e.code);socket.destroy();});});const proxyPort=await listen(proxy);
   process.send?.({ready:true});
   test=spawn(process.execPath,[path.join(root,'node_modules/@playwright/test/cli.js'),'test','--config','playwright.cloudflare.config.ts',...process.argv.slice(2)],{cwd:root,stdio:'inherit',env:{...process.env,NEAR_TEST_PROXY:`http://127.0.0.1:${proxyPort}`,NEAR_TEST_INVITATION:token,NEAR_TEST_ORIGIN:origin}});
   process.exitCode=await new Promise(resolve=>test.once('exit',code=>resolve(code??1)));
+  if(process.exitCode)console.error('BRANCH_TRACE',JSON.stringify(diag));
   for(const socket of sockets)socket.destroy();
 } finally {
   try {
