@@ -64,9 +64,6 @@
     "eslint-plugin-react-hooks": {
       "zod": "4.6.6"
     },
-    "@node-minify/core": {
-      "glob": "10.5.0"
-    },
     "jsdom": {
       "undici": "8.13.1"
     },
