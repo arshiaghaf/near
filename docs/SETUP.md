@@ -28,7 +28,7 @@ Project source and the included original monkey artwork use the [MIT license](..
 
 ## 2. Try it locally first
 
-Install Node.js **24.24.0 or newer**, npm, and a current browser. The root `.node-version` pins 24.24.0, matching CI; upgrade Node 22 before installing dependencies. This requirement covers local tooling and builds, while Cloudflare Workers use the supplied compatibility settings. The optional browser suite needs Chromium (`npx playwright install chromium`). Go 1.25+ is needed for relay checks, not this first demo.
+Install Node.js **24.24.0 or newer**, npm, and a current browser. The root `.node-version` pins 24.24.0, matching CI; upgrade Node 22 before installing dependencies. This requirement covers local tooling and builds, while Cloudflare Workers use the supplied compatibility settings. The optional browser suite needs Chromium (`npx playwright install chromium`). Go 1.27.5 or newer is needed for relay checks, not this first demo.
 
 In a terminal, change to this checkout's `site` directory:
 
@@ -46,7 +46,7 @@ For an automated local exercise, from `site/` run `npx playwright install chromi
 
 **Hosted stop point:** the commands in steps 3–8 are an unrun owner plan. Review the private credential installer, TLS hook, host paths, and the license and artwork record before using them. A local pass does not establish hosted safety. Resource creation, migrations, DNS/certificates, deployment, and a real send each need their own owner authorization.
 
-For hosted setup, install Go 1.25+ on the Ubuntu VPS from the [official Go installation guide](https://go.dev/doc/install), and install `git`, `openssl`, `python3`, and Certbot using your OS's supported packages. Check `go version`, `openssl version`, `python3 --version`, and `certbot --version`; stop if any command is missing. On the owner computer, use `node --version` and `npm --version` to confirm the site runtime. Select a VPS architecture supported by the Go release and keep its package and firewall maintenance under your control.
+For hosted setup, install Go 1.27.5 or newer on the Ubuntu VPS from the [official Go installation guide](https://go.dev/doc/install), and install `git`, `openssl`, `python3`, and Certbot using your OS's supported packages. Check `go version`, `openssl version`, `python3 --version`, and `certbot --version`; stop if any command is missing. On the owner computer, use `node --version` and `npm --version` to confirm the site runtime. Select a VPS architecture supported by the Go release and keep its package and firewall maintenance under your control.
 
 On the owner computer, from `site/`, build the production-shaped artifact first:
 
@@ -76,7 +76,7 @@ Expected: Wrangler reports the new D1 UUID and binding information. Insert the U
 
 The relay needs inbound TCP 443 for its own trusted TLS server certificate and TCP 80 for HTTP-01 certificate issuance and renewal. Retain SSH administration. Inspect current listeners and firewall rules first; do not overwrite rules for other services. The app's custom domain is on Cloudflare, while the relay's A/AAAA record points to the VPS **without Cloudflare proxying**. Confirm DNS before requesting the server certificate.
 
-On the Ubuntu VPS, after installing Go 1.25+ and Certbot and placing a clean source checkout at `/opt/near-src` (replace this path with the actual verified checkout), **inspect before the first mutation**. Confirm the proposed user, group, service name, and paths are unused; if any exists, stop and follow an owner-reviewed existing-installation procedure instead of running the first-install block. This read-only preflight must pass before `useradd`, `install -d`, symlink creation, or unit installation:
+On the Ubuntu VPS, after installing Go 1.27.5 or newer and Certbot and placing a clean source checkout at `/opt/near-src` (replace this path with the actual verified checkout), **inspect before the first mutation**. Confirm the proposed user, group, service name, and paths are unused; if any exists, stop and follow an owner-reviewed existing-installation procedure instead of running the first-install block. This read-only preflight must pass before `useradd`, `install -d`, symlink creation, or unit installation:
 
 ```sh
 sudo sh -c '
