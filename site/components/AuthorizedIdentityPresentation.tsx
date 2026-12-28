@@ -2,35 +2,20 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useIdentityHydration } from '@/components/useIdentityHydration';
-import { NearExperience } from '@/components/NearExperience';
+import { NearExperience, type NearExperienceProps } from '@/components/NearExperience';
 import { MonkeyAssetWarmup } from '@/components/MonkeyAssetWarmup';
 import { PublicAuthShell } from '@/components/PublicAuthShell';
 import type { NearState, StatePresentation } from '@/lib/near-states';
 import { confirmedDisplayDurationMs } from '@/lib/presentation-timing';
+import type { DeliveryResult, InitialInteraction, InteractionResponse } from '@/lib/signal-contract';
 import { signalCooldownMs } from '@/lib/signal-timing';
 
-export interface AuthorizedIdentityPresentationProps {
-  brandImageSrc: string;
-  labels: {
-    signOut: string;
-    primaryAction: string;
-    revealResult: string;
-  };
-  artworkSources: Readonly<Record<NearState, string>>;
+export interface AuthorizedIdentityPresentationProps extends Pick<
+  NearExperienceProps,
+  'brandImageSrc' | 'labels' | 'artworkSources'
+> {
   presentations: Readonly<Record<NearState, StatePresentation>>;
-  initialInteraction:
-    | { available: false }
-    | {
-        available: true;
-        state: 'ready';
-        version: string | null;
-      }
-    | {
-        available: true;
-        state: 'pending' | 'cooldown' | 'confirmed' | 'definitive-failure' | 'ambiguous';
-        retryAfterMs: number;
-        version: string | null;
-      };
+  initialInteraction: InitialInteraction;
 }
 
 const csrfCookieName = '__Host-bm-csrf';
@@ -46,22 +31,17 @@ function readCsrfCookie(): string | null {
   return /^[A-Za-z0-9_-]{43}$/u.test(value) ? value : null;
 }
 
-type TerminalState = 'confirmed' | 'definitiveFailure' | 'ambiguous';
+type TerminalState = ReturnType<typeof toTerminalState>;
 
 const toTerminalState = (
-  state: 'confirmed' | 'definitive-failure' | 'ambiguous',
-): TerminalState => state === 'definitive-failure' ? 'definitiveFailure' : state;
+  state: DeliveryResult,
+) => state === 'definitive-failure' ? 'definitiveFailure' as const : state;
 
 const createAttempt = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
-};
-
-type InteractionResponse = {
-  state: 'pending' | 'cooldown' | 'confirmed' | 'definitive-failure' | 'ambiguous';
-  retryAfterMs: number;
 };
 
 const parseInteractionResponse = (value: unknown): InteractionResponse | null => {

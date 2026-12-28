@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
 
 import { MaintenanceError } from './errors.ts';
+import type { BoundedOperationOptions } from './types.ts';
 
 export type SpawnImplementation = typeof spawn;
 
 export const copyInvitationToClipboard = async (
   invitationUrl: string,
-  options: { signal: AbortSignal; timeoutMs: number },
+  options: BoundedOperationOptions,
   spawnImplementation: SpawnImplementation = spawn,
 ): Promise<void> => {
   if (options.signal.aborted) throw new MaintenanceError('cancelled');

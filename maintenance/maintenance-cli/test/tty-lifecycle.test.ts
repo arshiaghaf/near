@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { build } from 'esbuild';
+import type { Scenario as FixtureScenario } from './fixtures/tty-lifecycle.ts';
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
 const fixtureSource = path.join(packageRoot, 'test', 'fixtures', 'tty-lifecycle.ts');
@@ -20,11 +21,7 @@ const sensitiveEnvironmentNames = [
   'WRANGLER_API_TOKEN',
 ] as const;
 
-interface Scenario {
-  pauseAfterHiddenPrompt?: boolean;
-  questionTimeoutMs?: number;
-  secretTimeoutMs?: number;
-  sessionTimeoutMs?: number;
+interface Scenario extends Partial<FixtureScenario> {
   existingConfig?: boolean;
   unsafeConfig?: boolean;
 }

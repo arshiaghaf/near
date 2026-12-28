@@ -7,12 +7,9 @@ import type {
 
 type JsonBindable = string | number | null | number[];
 
-interface RestQuery {
-  sql: string;
-  params: JsonBindable[];
-}
-
 type RestPayloadQuery = { sql: string; params?: JsonBindable[] };
+
+type RestQuery = Required<RestPayloadQuery>;
 
 export interface D1RestTransportRequest {
   method: 'POST';

@@ -1,4 +1,4 @@
-import type { NearState } from '@/lib/near-states';
+import type { NearArtworkSources, NearState } from '@/lib/near-states';
 
 const criticalStates = ['ready', 'pending'] as const;
 const secondaryStates = [
@@ -27,7 +27,7 @@ export type MonkeyAssetWarmupSession = {
 };
 
 export type StartMonkeyAssetWarmupOptions = {
-  artworkSources: Readonly<Record<NearState, string>>;
+  artworkSources: NearArtworkSources;
   createImage?: () => HTMLImageElement;
 };
 

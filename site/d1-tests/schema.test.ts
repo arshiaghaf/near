@@ -50,9 +50,10 @@ describe('ordered local D1 migrations', () => {
       { name: '0005_protected_signal_state.sql' },
     ]);
 
+    type ForeignKey = { table: string; from: string; to: string };
     const principalForeignKeys = await env.TEST_DB.prepare(
       'PRAGMA foreign_key_list(principals)',
-    ).all<{ table: string; from: string; to: string }>();
+    ).all<ForeignKey>();
     expect(principalForeignKeys.results).toEqual(expect.arrayContaining([
       expect.objectContaining({
         table: 'credentials',
@@ -62,7 +63,7 @@ describe('ordered local D1 migrations', () => {
     ]));
     const credentialForeignKeys = await env.TEST_DB.prepare(
       'PRAGMA foreign_key_list(credentials)',
-    ).all<{ table: string; from: string; to: string }>();
+    ).all<ForeignKey>();
     expect(credentialForeignKeys.results).toEqual(expect.arrayContaining([
       expect.objectContaining({
         table: 'principals',

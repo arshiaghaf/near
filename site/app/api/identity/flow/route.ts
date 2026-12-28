@@ -1,3 +1,4 @@
+import type { FlowResponse } from '@/lib/identity-contract';
 import {
   appendFlowCookie,
   createOpaqueToken,
@@ -12,7 +13,7 @@ export async function GET() {
   const csrf = await createOpaqueToken();
   const headers = noStoreHeaders('application/json');
   appendFlowCookie(headers, ceremonyFlowCookieName, flow.raw, csrf.raw);
-  return new Response(JSON.stringify({ csrf: csrf.raw }), { headers });
+  return new Response(JSON.stringify({ csrf: csrf.raw } satisfies FlowResponse), { headers });
 }
 
 export function POST() {

@@ -2,13 +2,13 @@
 
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
-import type { NearState } from '@/lib/near-states';
+import type { NearArtworkSources, NearState } from '@/lib/near-states';
 import styles from './MonkeyArtworkTransition.module.css';
 
 const ARTWORK_TRANSITION_DURATION_MS = 200;
 
 export type MonkeyArtworkTransitionProps = {
-  artworkSources: Readonly<Record<NearState, string>>;
+  artworkSources: NearArtworkSources;
   state: NearState;
 };
 

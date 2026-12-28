@@ -4,12 +4,13 @@ import './ProtectedExperience.css';
 import { MonkeyMark } from '@/components/MonkeyMark';
 import { MonkeyArtworkTransition } from '@/components/MonkeyArtworkTransition';
 import type {
+  NearArtworkSources,
   NearState,
   StatePresentation,
 } from '@/lib/near-states';
 
 export type NearExperienceProps = {
-  artworkSources: Readonly<Record<NearState, string>>;
+  artworkSources: NearArtworkSources;
   brandImageSrc: string;
   labels: {
     primaryAction: string;

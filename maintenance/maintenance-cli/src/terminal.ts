@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 
 import { MaintenanceError } from './errors.ts';
+import type { BoundedOperationOptions } from './types.ts';
 
 const sensitiveEnvironmentNames = [
   'CLOUDFLARE_API_TOKEN',
@@ -48,7 +49,7 @@ export interface SecretTtyOutput {
 export const readSecretBytes = async (
   input: SecretTtyInput,
   output: SecretTtyOutput,
-  options: { timeoutMs: number; signal: AbortSignal },
+  options: BoundedOperationOptions,
 ): Promise<Buffer> => {
   const staging = Buffer.alloc(512);
   let length = 0;
