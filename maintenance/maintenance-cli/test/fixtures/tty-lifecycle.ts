@@ -9,11 +9,11 @@ import {
   type MaintenanceCliOptions,
 } from '../../src/cli.ts';
 
-interface Scenario {
+export interface Scenario extends Required<Pick<
+  MaintenanceCliOptions,
+  'questionTimeoutMs' | 'secretTimeoutMs' | 'sessionTimeoutMs'
+>> {
   pauseAfterHiddenPrompt?: boolean;
-  questionTimeoutMs: number;
-  secretTimeoutMs: number;
-  sessionTimeoutMs: number;
 }
 
 globalThis.fetch = async () => {

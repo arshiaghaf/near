@@ -21,9 +21,7 @@ import type {
 } from '../src/types.ts';
 
 interface RestQuery { sql: string; params?: Array<string | number | null> | undefined; }
-interface RestBody {
-  sql?: string;
-  params?: Array<string | number | null> | undefined;
+interface RestBody extends Partial<RestQuery> {
   batch?: RestQuery[];
 }
 

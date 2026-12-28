@@ -1,7 +1,14 @@
-import type { D1DatabaseLike, PrincipalSlot } from '../../../site/server/d1/types.ts';
+import type * as Repository from '../../../site/server/d1/repository.ts';
+import type { PrincipalSlot } from '../../../site/server/d1/types.ts';
+
+export type { InvitationPurpose } from '../../../site/server/d1/types.ts';
 
 export type Slot = PrincipalSlot;
-export type InvitationPurpose = 'initial' | 'replacement';
+
+export interface BoundedOperationOptions {
+  signal: AbortSignal;
+  timeoutMs: number;
+}
 
 export interface PrincipalStatus {
   slot: Slot;
@@ -13,14 +20,13 @@ export interface PrincipalStatus {
   operationalReservations: number;
 }
 
-export interface InvitationRecord {
-  invitationId: string;
-  tokenHash: string;
-  slot: Slot;
-  purpose: InvitationPurpose;
+type InvitationIdentity = Pick<
+  Parameters<RepositoryApi['createInvitation']>[1],
+  'invitationId' | 'tokenHash' | 'slot' | 'purpose' | 'createdAtMs' | 'expiresAtMs'
+>;
+
+export interface InvitationRecord extends InvitationIdentity {
   requiredGeneration: number | null;
-  createdAtMs: number;
-  expiresAtMs: number;
   revokedAtMs: number | null;
   consumedAtMs: number | null;
 }
@@ -44,49 +50,16 @@ export interface StatusReader {
   readNotification(): Promise<NotificationStatus>;
 }
 
-export interface RepositoryApi {
-  createInvitation(db: D1DatabaseLike, input: {
-    invitationId: string;
-    tokenHash: string;
-    slot: Slot;
-    purpose: InvitationPurpose;
-    createdAtMs: number;
-    expiresAtMs: number;
-  }): Promise<boolean>;
-  revokeInvitation(
-    db: D1DatabaseLike,
-    tokenHash: string,
-    revokedAtMs: number,
-  ): Promise<boolean>;
-  resetPrincipalAuthorization(
-    db: D1DatabaseLike,
-    slot: Slot,
-    nowMs: number,
-  ): Promise<boolean>;
-  advancePrincipalGeneration(
-    db: D1DatabaseLike,
-    slot: Slot,
-    nowMs: number,
-  ): Promise<boolean>;
-  revokePrincipalSessions(
-    db: D1DatabaseLike,
-    slot: Slot,
-    revokedAtMs: number,
-  ): Promise<{ confirmed: true; revoked: number } | { confirmed: false }>;
-  setNotificationState(db: D1DatabaseLike, input: {
-    enabled: boolean;
-    expectedRevision: number;
-    updatedAtMs: number;
-  }): Promise<boolean>;
-}
+export type RepositoryApi = Pick<typeof Repository,
+  | 'createInvitation'
+  | 'revokeInvitation'
+  | 'resetPrincipalAuthorization'
+  | 'advancePrincipalGeneration'
+  | 'revokePrincipalSessions'
+  | 'setNotificationState'
+>;
 
-export interface JournalEntry {
-  invitationId: string;
-  tokenHash: string;
-  slot: Slot;
-  purpose: InvitationPurpose;
-  createdAtMs: number;
-  expiresAtMs: number;
+export interface JournalEntry extends InvitationIdentity {
   state: 'pending' | 'committed' | 'presented';
 }
 
