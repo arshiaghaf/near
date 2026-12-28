@@ -1,27 +1,12 @@
 import 'server-only';
 
+import type { DeliveryResult, SignalObservation, SignalSnapshot } from '@/lib/signal-contract';
 import { signalCooldownMs } from '@/lib/signal-timing';
-import type { D1Bindable, D1DatabaseLike, PrincipalSlot } from './types';
+import type { AuthorizedPrincipal, D1Bindable, D1DatabaseLike, PrincipalSlot } from './types';
+
+export type { DeliveryResult, SignalObservation, SignalSnapshot } from '@/lib/signal-contract';
 
 export const signalExecutionWindowMs = 10_000;
-
-export type DeliveryResult = 'confirmed' | 'definitive-failure' | 'ambiguous';
-
-export type SignalSnapshot =
-  | { available: false }
-  | { available: true; state: 'ready' }
-  | { available: true; state: 'pending'; retryAfterMs: number }
-  | { available: true; state: 'cooldown'; retryAfterMs: number }
-  | {
-      available: true;
-      state: DeliveryResult;
-      retryAfterMs: number;
-    };
-
-export type SignalObservation = {
-  snapshot: SignalSnapshot;
-  version: string | null;
-};
 
 type SignalRow = {
   slot?: unknown;
@@ -48,9 +33,15 @@ const parseDeliveryState = (value: unknown): DeliveryResult | null => {
   return value === 'definitive_failure' ? 'definitive-failure' : null;
 };
 
+interface SignalAuthorityInput {
+  sessionHash: string;
+  nowMs: number;
+  csrfHash?: string;
+}
+
 const readAuthorityRow = async (
   db: D1DatabaseLike,
-  input: { sessionHash: string; nowMs: number; csrfHash?: string },
+  input: SignalAuthorityInput,
 ): Promise<SignalRow | null> => {
   try {
     return await db.prepare(`
@@ -185,16 +176,31 @@ const snapshotFromRow = (
   return { available: true, state: 'ready' };
 };
 
+interface SignalObservationInput {
+  sessionHash: string;
+  nowMs: number;
+  idempotencyHash?: string;
+}
+
+interface ReservedSignalInput {
+  sessionHash: string;
+  csrfHash: string;
+  authorizationGeneration: number;
+  notificationRevision: number;
+  idempotencyHash: string;
+  nowMs: number;
+}
+
 export async function readSignalSnapshot(
   db: D1DatabaseLike,
-  input: { sessionHash: string; nowMs: number; idempotencyHash?: string },
+  input: SignalObservationInput,
 ): Promise<SignalSnapshot> {
   return (await readSignalObservation(db, input)).snapshot;
 }
 
 export async function readSignalObservation(
   db: D1DatabaseLike,
-  input: { sessionHash: string; nowMs: number; idempotencyHash?: string },
+  input: SignalObservationInput,
 ): Promise<SignalObservation> {
   const row = await readAuthorityRow(db, input);
   const snapshot = snapshotFromRow(row, input.nowMs, input.idempotencyHash);
@@ -210,15 +216,9 @@ export async function readSignalObservation(
 
 export async function reserveSignalAttempt(
   db: D1DatabaseLike,
-  input: {
-    sessionHash: string;
-    csrfHash: string;
+  input: ReservedSignalInput & {
     slot: PrincipalSlot;
-    authorizationGeneration: number;
-    notificationRevision: number;
-    idempotencyHash: string;
     expectedVersion: string | null;
-    nowMs: number;
   },
 ): Promise<boolean> {
   const assertion = `reserve-signal:${input.idempotencyHash}`.slice(0, 256);
@@ -315,14 +315,7 @@ export async function reserveSignalAttempt(
 
 export async function validateReservedSignalAuthority(
   db: D1DatabaseLike,
-  input: {
-    sessionHash: string;
-    csrfHash: string;
-    authorizationGeneration: number;
-    notificationRevision: number;
-    idempotencyHash: string;
-    nowMs: number;
-  },
+  input: ReservedSignalInput,
 ): Promise<boolean> {
   try {
     const row = await db.prepare(`
@@ -366,15 +359,7 @@ export async function validateReservedSignalAuthority(
 
 export async function settleSignalAttempt(
   db: D1DatabaseLike,
-  input: {
-    sessionHash: string;
-    csrfHash: string;
-    authorizationGeneration: number;
-    notificationRevision: number;
-    idempotencyHash: string;
-    result: DeliveryResult;
-    nowMs: number;
-  },
+  input: ReservedSignalInput & { result: DeliveryResult },
 ): Promise<boolean> {
   const storedResult = input.result === 'definitive-failure'
     ? 'definitive_failure'
@@ -432,14 +417,7 @@ export async function settleSignalAttempt(
 /** Settle only while the caller still knows the delivery boundary was never invoked. */
 export async function settleUninvokedSignalAttempt(
   db: D1DatabaseLike,
-  input: {
-    sessionHash: string;
-    csrfHash: string;
-    authorizationGeneration: number;
-    notificationRevision: number;
-    idempotencyHash: string;
-    nowMs: number;
-  },
+  input: ReservedSignalInput,
 ): Promise<boolean> {
   try {
     const update = await db.prepare(`
@@ -485,13 +463,8 @@ export async function settleUninvokedSignalAttempt(
 
 export async function readSignalAuthority(
   db: D1DatabaseLike,
-  input: { sessionHash: string; nowMs: number; csrfHash?: string },
-): Promise<{
-  authorized: true;
-  slot: PrincipalSlot;
-  authorizationGeneration: number;
-  notificationRevision: number;
-} | { authorized: false }> {
+  input: SignalAuthorityInput,
+): Promise<(AuthorizedPrincipal & { notificationRevision: number }) | { authorized: false }> {
   const row = await readAuthorityRow(db, input);
   if (
     !row

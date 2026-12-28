@@ -1,6 +1,8 @@
 import 'server-only';
 
 import type {
+  AuthorizedPrincipal,
+  PrincipalGeneration,
   D1Bindable,
   D1DatabaseLike,
   D1PreparedStatementLike,
@@ -42,9 +44,7 @@ export type ConsumedWebAuthnChallenge =
       challengeHash: string;
     };
 
-export interface ActiveCredentialAuthority {
-  slot: PrincipalSlot;
-  authorizationGeneration: number;
+export interface ActiveCredentialAuthority extends PrincipalGeneration {
   principalId: string;
   credentialIdentifier: Uint8Array;
   verificationMaterial: Uint8Array;
@@ -61,13 +61,7 @@ export type EnrollmentCommitResult =
   | { state: 'not-committed' }
   | { state: 'unknown' };
 
-export type SessionAuthority =
-  | {
-      authorized: true;
-      slot: PrincipalSlot;
-      authorizationGeneration: number;
-    }
-  | { authorized: false };
+export type SessionAuthority = AuthorizedPrincipal | { authorized: false };
 
 const successfulBatch = async (
   db: D1DatabaseLike,
@@ -306,18 +300,20 @@ export async function resolveEnrollmentClaim(
   }
 }
 
+interface ChallengeInput {
+  challengeHash: string;
+  ownerHash: string;
+  csrfHash: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+}
+
 export async function replaceRegistrationChallenge(
   db: D1DatabaseLike,
-  input: {
-    challengeHash: string;
-    ownerHash: string;
-    csrfHash: string;
-    invitationId: string;
-    enrollmentClaimHash: string;
-    candidatePrincipalId: string;
-    createdAtMs: number;
-    expiresAtMs: number;
-  },
+  input: ChallengeInput & Pick<
+    Extract<ConsumedWebAuthnChallenge, { ceremony: 'registration' }>,
+    'invitationId' | 'enrollmentClaimHash' | 'candidatePrincipalId'
+  >,
 ): Promise<boolean> {
   const assertion = assertionId('registration-challenge', input.ownerHash);
   const bindings: D1Bindable[] = [
@@ -375,13 +371,7 @@ export async function replaceRegistrationChallenge(
 
 export async function replaceAuthenticationChallenge(
   db: D1DatabaseLike,
-  input: {
-    challengeHash: string;
-    ownerHash: string;
-    csrfHash: string;
-    createdAtMs: number;
-    expiresAtMs: number;
-  },
+  input: ChallengeInput,
 ): Promise<boolean> {
   const assertion = assertionId('authentication-challenge', input.ownerHash);
   const bindings: D1Bindable[] = [
@@ -775,19 +765,21 @@ export async function commitVerifiedEnrollment(
   }
 }
 
+interface IdentitySessionInput {
+  credentialIdentifier: ArrayBuffer | ArrayBufferView;
+  principalId: string;
+  expectedAuthorizationGeneration: number;
+  expectedCounter: number;
+  sessionHash: string;
+  sessionCsrfHash: string;
+  previousSessionHash?: string;
+  nowMs: number;
+  sessionExpiresAtMs: number;
+}
+
 export async function issueIdentitySession(
   db: D1DatabaseLike,
-  input: {
-    credentialIdentifier: ArrayBuffer | ArrayBufferView;
-    principalId: string;
-    expectedAuthorizationGeneration: number;
-    expectedCounter: number;
-    sessionHash: string;
-    sessionCsrfHash: string;
-    previousSessionHash?: string;
-    nowMs: number;
-    sessionExpiresAtMs: number;
-  },
+  input: IdentitySessionInput,
 ): Promise<boolean> {
   if (
     !isIntegerInRange(input.expectedAuthorizationGeneration, 1, Number.MAX_SAFE_INTEGER)
@@ -912,18 +904,7 @@ export async function issueIdentitySession(
 
 export async function acceptAuthenticationAndIssueSession(
   db: D1DatabaseLike,
-  input: {
-    credentialIdentifier: ArrayBuffer | ArrayBufferView;
-    principalId: string;
-    expectedAuthorizationGeneration: number;
-    expectedCounter: number;
-    newCounter: number;
-    sessionHash: string;
-    sessionCsrfHash: string;
-    previousSessionHash?: string;
-    nowMs: number;
-    sessionExpiresAtMs: number;
-  },
+  input: IdentitySessionInput & { newCounter: number },
 ): Promise<boolean> {
   if (
     !isIntegerInRange(input.expectedAuthorizationGeneration, 1, Number.MAX_SAFE_INTEGER)

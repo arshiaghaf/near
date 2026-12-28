@@ -1,6 +1,15 @@
 export type PrincipalSlot = 1 | 2;
 export type InvitationPurpose = 'initial' | 'replacement';
 
+export interface PrincipalGeneration {
+  slot: PrincipalSlot;
+  authorizationGeneration: number;
+}
+
+export interface AuthorizedPrincipal extends PrincipalGeneration {
+  authorized: true;
+}
+
 export type D1Bindable = ArrayBuffer | ArrayBufferView | string | number | null;
 
 export interface D1ResultLike<T = Record<string, unknown>> {

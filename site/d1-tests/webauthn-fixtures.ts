@@ -99,14 +99,17 @@ export interface RegistrationFixture {
   response: RegistrationResponseJSON;
 }
 
-export async function createRegistrationFixture(input: {
-  algorithm: FixtureAlgorithm;
+interface CeremonyFixtureInput {
   challenge: string;
   origin: string;
   rpId: string;
   userHandle: Uint8Array<ArrayBuffer>;
   backupEligible?: boolean;
   userVerified?: boolean;
+}
+
+export async function createRegistrationFixture(input: CeremonyFixtureInput & {
+  algorithm: FixtureAlgorithm;
 }): Promise<RegistrationFixture> {
   const keyPair = input.algorithm === 'ES256'
     ? await crypto.subtle.generateKey(
@@ -186,15 +189,9 @@ export async function createRegistrationFixture(input: {
   };
 }
 
-export async function createAuthenticationFixture(input: {
+export async function createAuthenticationFixture(input: CeremonyFixtureInput & {
   registration: RegistrationFixture;
-  challenge: string;
-  origin: string;
-  rpId: string;
-  userHandle: Uint8Array<ArrayBuffer>;
   counter: number;
-  backupEligible?: boolean;
-  userVerified?: boolean;
 }): Promise<AuthenticationResponseJSON> {
   const flags = 0x01
     | (input.userVerified === false ? 0 : 0x04)

@@ -4,14 +4,12 @@ import { useEffect } from 'react';
 import {
   shouldSkipMonkeyAssetWarmup,
   startMonkeyAssetWarmup,
+  type StartMonkeyAssetWarmupOptions,
 } from '@/lib/monkey-asset-warmup';
-import type { NearState } from '@/lib/near-states';
 
 export function MonkeyAssetWarmup({
   artworkSources,
-}: {
-  artworkSources: Readonly<Record<NearState, string>>;
-}) {
+}: Pick<StartMonkeyAssetWarmupOptions, 'artworkSources'>) {
   useEffect(() => {
     if (shouldSkipMonkeyAssetWarmup()) return;
 

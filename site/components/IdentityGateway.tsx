@@ -4,26 +4,13 @@ import {
   startAuthentication,
   startRegistration,
 } from '@simplewebauthn/browser';
-import type {
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/browser';
+import type { FlowResponse, OptionsResponse } from '@/lib/identity-contract';
 import { useState } from 'react';
 import { useIdentityHydration } from '@/components/useIdentityHydration';
 import {
   PublicAuthShell,
   type PublicAuthShellState,
 } from '@/components/PublicAuthShell';
-
-type FlowResponse = { csrf: string };
-type RegistrationOptionsResponse = {
-  ceremony: 'registration';
-  options: PublicKeyCredentialCreationOptionsJSON;
-};
-type AuthenticationOptionsResponse = {
-  ceremony: 'authentication';
-  options: PublicKeyCredentialRequestOptionsJSON;
-};
 
 const csrfHeaderName = 'x-bm-csrf';
 
@@ -45,7 +32,7 @@ function isFlowResponse(value: unknown): value is FlowResponse {
 
 function isOptionsResponse(
   value: unknown,
-): value is RegistrationOptionsResponse | AuthenticationOptionsResponse {
+): value is OptionsResponse {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as { ceremony?: unknown; options?: unknown };
   return (

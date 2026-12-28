@@ -8,6 +8,7 @@ export const nearStates = [
 ] as const;
 
 export type NearState = (typeof nearStates)[number];
+export type NearArtworkSources = Readonly<Record<NearState, string>>;
 
 export type StatePresentation = {
   title: string;

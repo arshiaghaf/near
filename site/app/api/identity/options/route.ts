@@ -1,3 +1,4 @@
+import type { OptionsResponse } from '@/lib/identity-contract';
 import {
   cleanupExpiredWebAuthnChallenges,
   replaceAuthenticationChallenge,
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
       expiresAtMs,
     });
     return stored
-      ? new Response(JSON.stringify({ ceremony: 'registration', options }), { headers })
+      ? new Response(JSON.stringify({ ceremony: 'registration', options } satisfies OptionsResponse), { headers })
       : neutralMutationFailure();
   }
 
@@ -87,6 +88,6 @@ export async function POST(request: Request) {
     expiresAtMs,
   });
   return stored
-    ? new Response(JSON.stringify({ ceremony: 'authentication', options }), { headers })
+    ? new Response(JSON.stringify({ ceremony: 'authentication', options } satisfies OptionsResponse), { headers })
     : neutralMutationFailure();
 }
