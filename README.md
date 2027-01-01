@@ -71,6 +71,6 @@ See [branding compatibility](docs/BRANDING.md) for retained installation identif
 
 ## License and artwork
 
-Source and the original monkey artwork are released under [MIT](LICENSE), with `2026 arshiaghaf` attribution. The [artwork record](docs/ARTWORK.md) lists provenance and included assets. Third-party dependencies retain their own licenses.
+Source and the original monkey artwork are released under [MIT](LICENSE), with `2026-2027 arshiaghaf` attribution. The [artwork record](docs/ARTWORK.md) lists provenance and included assets. Third-party dependencies retain their own licenses.
 
 Public commits are public even when the running app serves content only after authentication. Keep private deployment wording, credentials, invitations, configuration, generated bundles, and local state outside public release artifacts.

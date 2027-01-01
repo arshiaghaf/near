@@ -1,6 +1,6 @@
 # Original project artwork
 
-The repository's [MIT license](../LICENSE), attributed to `2026 arshiaghaf`, applies to the original project artwork listed below as well as the project source. The project owner approved these assets for inclusion and release under MIT. Third-party dependencies retain their own licenses.
+The repository's [MIT license](../LICENSE), attributed to `2026-2027 arshiaghaf`, applies to the original project artwork listed below as well as the project source. The project owner approved these assets for inclusion and release under MIT. Third-party dependencies retain their own licenses.
 
 ## Provenance
 
